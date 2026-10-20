@@ -1,0 +1,16 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="C:\Users\Albyb\OneDrive\Desktop\exchangeSim\OrderBookSimC++\src\order_book.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\Albyb\OneDrive\Desktop\exchangeSim\OrderBookSimC++\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{311C1211-308A-3FED-8BE1-34DA213BC11E}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

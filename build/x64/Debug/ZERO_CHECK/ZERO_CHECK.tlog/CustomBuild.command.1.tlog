@@ -1,0 +1,10 @@
+^C:\USERS\ALBYB\ONEDRIVE\DESKTOP\EXCHANGESIM\ORDERBOOKSIMC++\BUILD\CMAKEFILES\E308978569860729F77556F50969AE97\GENERATE.STAMP.RULE
+setlocal
+"C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SC:/Users/Albyb/OneDrive/Desktop/exchangeSim/OrderBookSimC++ -BC:/Users/Albyb/OneDrive/Desktop/exchangeSim/OrderBookSimC++/build --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file C:/Users/Albyb/OneDrive/Desktop/exchangeSim/OrderBookSimC++/build/OrderBookSimCXX.slnx
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

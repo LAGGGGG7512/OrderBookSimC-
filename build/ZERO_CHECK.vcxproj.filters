@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\Albyb\OneDrive\Desktop\exchangeSim\OrderBookSimC++\build\CMakeFiles\e308978569860729f77556f50969ae97\generate.stamp.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{883AF9C8-C861-368A-A34D-BF7F6D178A05}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>
