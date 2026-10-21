@@ -4,6 +4,9 @@
     <ClCompile Include="C:\Users\Albyb\OneDrive\Desktop\exchangeSim\OrderBookSimC++\src\order_book.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="C:\Users\Albyb\OneDrive\Desktop\exchangeSim\OrderBookSimC++\src\main.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <CustomBuild Include="C:\Users\Albyb\OneDrive\Desktop\exchangeSim\OrderBookSimC++\CMakeLists.txt" />

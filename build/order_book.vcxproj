@@ -365,6 +365,7 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="C:\Users\Albyb\OneDrive\Desktop\exchangeSim\OrderBookSimC++\src\order_book.cpp" />
+    <ClCompile Include="C:\Users\Albyb\OneDrive\Desktop\exchangeSim\OrderBookSimC++\src\main.cpp" />
   </ItemGroup>
   <ItemGroup />
   <ItemGroup>

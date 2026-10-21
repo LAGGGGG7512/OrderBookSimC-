@@ -4,6 +4,7 @@ project(OrderBookSimCXX LANGUAGES CXX)
 
 add_executable(order_book
     src/order_book.cpp
+    src/main.cpp
 )
 
 target_compile_features(order_book PRIVATE cxx_std_20)
