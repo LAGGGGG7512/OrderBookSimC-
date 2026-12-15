@@ -105,9 +105,6 @@ class OrderBook {
 public:
     std::vector<Trade> add_order(const Order& order);
     const OrderResults& get_order_results() const;
-    const std::vector<Trade>& get_trades() const;
-    const BuyBook& get_buy_book() const;
-    const SellBook& get_sell_book() const;
     std::size_t get_buy_order_count() const;
     std::size_t get_sell_order_count() const;
 
@@ -127,5 +124,4 @@ private:
     BuyBook buy_orders_;
     SellBook sell_orders_;
     OrderResults order_results_;
-    std::vector<Trade> all_trades_;
 };

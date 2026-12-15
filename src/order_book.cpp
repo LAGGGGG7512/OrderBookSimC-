@@ -128,18 +128,6 @@ std::size_t OrderBook::get_sell_order_count() const {
     return count;
 }
 
-const std::vector<Trade>& OrderBook::get_trades() const {
-    return all_trades_;
-}
-
-const BuyBook& OrderBook::get_buy_book() const {
-    return buy_orders_;
-}
-
-const SellBook& OrderBook::get_sell_book() const {
-    return sell_orders_;
-}
-
 void OrderBook::add_remaining_order(
     const Order& order,
     Quantity remaining_quantity) {
@@ -396,11 +384,7 @@ std::vector<Trade> OrderBook::add_order(const Order& order) {
     }
 
     if (order.get_side() == OrderSide::buy) {
-        auto trades = match_buy_order(order);
-        all_trades_.insert(all_trades_.end(), trades.begin(), trades.end());
-        return trades;
+        return match_buy_order(order);
     }
-    auto trades = match_sell_order(order);
-    all_trades_.insert(all_trades_.end(), trades.begin(), trades.end());
-    return trades;
+    return match_sell_order(order);
 }
