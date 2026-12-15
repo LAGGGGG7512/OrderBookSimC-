@@ -1,108 +1,97 @@
 #include "order_book.h"
 
+#include <cassert>
 #include <iostream>
-#include <vector>
+#include <random>
+#include <stdexcept>
 
 namespace {
-void print_trades(const std::vector<Trade>& trades) {
-    std::cout << "Trades generated: " << trades.size() << '\n';
-
-    for (const Trade& trade : trades) {
-        std::cout << "  Buy ID: " << trade.buy_order_id
-                  << ", Sell ID: " << trade.sell_order_id
-                  << ", Price: " << trade.price
-                  << ", Quantity: " << trade.quantity << '\n';
+const OrderResult& result_for(
+    const OrderBook& book,
+    OrderId order_id) {
+    for (const OrderResult& result : book.get_order_results()) {
+        if (result.get_order_id() == order_id) {
+            return result;
+        }
     }
+
+    assert(false);
+    throw std::logic_error("Order result not found");
 }
 
-void reset_order_book() {
-    sell_orders.clear();
-    buy_orders.clear();
+void test_ioc_residual_is_cancelled() {
+    OrderBook book;
+    book.add_order(Order(
+        OrderSide::sell,
+        OrderType::good_till_cancelled,
+        100,
+        40));
+
+    Order ioc(
+        OrderSide::buy,
+        OrderType::immediate_or_cancel,
+        100,
+        100);
+    const std::vector<Trade> trades = book.add_order(ioc);
+    const OrderResult& result = result_for(book, ioc.get_id());
+
+    assert(trades.size() == 1);
+    assert(result.get_status() == OrderStatus::cancelled);
+    assert(result.get_filled_quantity() == 40);
+    assert(result.get_remaining_quantity() == 60);
+    assert(book.get_buy_order_count() == 0);
+}
+
+void run_randomized_tests() {
+    std::mt19937 generator(20261027);
+    std::uniform_int_distribution<int> side_distribution(0, 1);
+    std::uniform_int_distribution<int> type_distribution(0, 2);
+    std::uniform_int_distribution<int> price_distribution(95, 105);
+    std::uniform_int_distribution<int> quantity_distribution(1, 50);
+
+    for (int run = 0; run < 100; ++run) {
+        OrderBook book;
+
+        for (int index = 0; index < 100; ++index) {
+            const OrderSide side = side_distribution(generator) == 0
+                ? OrderSide::buy
+                : OrderSide::sell;
+            const OrderType type =
+                static_cast<OrderType>(type_distribution(generator));
+            const Order order(
+                side,
+                type,
+                price_distribution(generator),
+                quantity_distribution(generator));
+
+            book.add_order(order);
+            const OrderResult& result = result_for(book, order.get_id());
+
+            assert(result.get_original_quantity() == order.get_quantity());
+            assert(result.get_filled_quantity() >= 0);
+            assert(result.get_remaining_quantity() >= 0);
+            assert(
+                result.get_filled_quantity() +
+                result.get_remaining_quantity() ==
+                result.get_original_quantity());
+
+            if (type == OrderType::immediate_or_cancel) {
+                assert(result.get_status() == OrderStatus::filled ||
+                       result.get_status() == OrderStatus::cancelled);
+            }
+
+            if (type == OrderType::fill_or_kill) {
+                assert(result.get_status() == OrderStatus::filled ||
+                       result.get_status() == OrderStatus::rejected);
+            }
+        }
+    }
 }
 }
 
 int main() {
-    std::cout << "Test 1: buy order matches multiple sell orders\n";
-    reset_order_book();
-
-    Order sell_one(
-        OrderSide::sell,
-        OrderType::good_till_cancelled,
-        100,
-        40);
-    Order sell_two(
-        OrderSide::sell,
-        OrderType::good_till_cancelled,
-        101,
-        30);
-
-    sell_orders[sell_one.get_price()].push_back(sell_one);
-    sell_orders[sell_two.get_price()].push_back(sell_two);
-
-    Order buy_one(
-        OrderSide::buy,
-        OrderType::immediate_or_cancel,
-        101,
-        100);
-    print_trades(add_order(buy_one));
-
-    std::cout << "\nTest 2: sell order matches multiple buy orders\n";
-    reset_order_book();
-
-    Order buy_two(
-        OrderSide::buy,
-        OrderType::good_till_cancelled,
-        101,
-        25);
-    Order buy_three(
-        OrderSide::buy,
-        OrderType::good_till_cancelled,
-        100,
-        35);
-
-    buy_orders[buy_two.get_price()].push_back(buy_two);
-    buy_orders[buy_three.get_price()].push_back(buy_three);
-
-    Order sell_three(
-        OrderSide::sell,
-        OrderType::immediate_or_cancel,
-        100,
-        50);
-    print_trades(add_order(sell_three));
-
-    std::cout << "\nTest 3: FOK order can be filled\n";
-    reset_order_book();
-
-    Order sell_four(
-        OrderSide::sell,
-        OrderType::good_till_cancelled,
-        99,
-        50);
-    sell_orders[sell_four.get_price()].push_back(sell_four);
-
-    Order buy_four(
-        OrderSide::buy,
-        OrderType::fill_or_kill,
-        100,
-        50);
-    print_trades(add_order(buy_four));
-
-    std::cout << "\nTest 4: FOK order cannot be filled\n";
-    reset_order_book();
-
-    Order sell_five(
-        OrderSide::sell,
-        OrderType::good_till_cancelled,
-        99,
-        40);
-    sell_orders[sell_five.get_price()].push_back(sell_five);
-
-    Order buy_five(
-        OrderSide::buy,
-        OrderType::fill_or_kill,
-        100,
-        50);
-    print_trades(add_order(buy_five));
-
+    test_ioc_residual_is_cancelled();
+    run_randomized_tests();
+    std::cout << "IOC and randomized order-book tests passed.\n";
     return 0;
 }

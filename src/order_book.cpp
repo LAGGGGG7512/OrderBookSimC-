@@ -12,6 +12,47 @@ OrderId create_order_id() {
     return next_order_id++;
 }
 
+OrderResult::OrderResult(
+    OrderId order_id,
+    OrderStatus status,
+    Quantity original_quantity,
+    Quantity filled_quantity,
+    Quantity remaining_quantity)
+    : order_id_{order_id},
+      status_{status},
+      original_quantity_{original_quantity},
+      filled_quantity_{filled_quantity},
+      remaining_quantity_{remaining_quantity} {}
+
+OrderId OrderResult::get_order_id() const {
+    return order_id_;
+}
+
+OrderStatus OrderResult::get_status() const {
+    return status_;
+}
+
+Quantity OrderResult::get_original_quantity() const {
+    return original_quantity_;
+}
+
+Quantity OrderResult::get_filled_quantity() const {
+    return filled_quantity_;
+}
+
+Quantity OrderResult::get_remaining_quantity() const {
+    return remaining_quantity_;
+}
+
+void OrderResult::update(
+    OrderStatus status,
+    Quantity filled_quantity,
+    Quantity remaining_quantity) {
+    status_ = status;
+    filled_quantity_ = filled_quantity;
+    remaining_quantity_ = remaining_quantity;
+}
+
 Order::Order(
     OrderSide side,
     OrderType type,
@@ -67,48 +108,108 @@ bool is_valid(const Order& order) {
            order.get_quantity() > 0;
 }
 
-void add_remaining_order(const Order& order, Quantity remaining_quantity) {
-    if (order.get_side()==OrderSide::buy){
-        if (remaining_quantity == 0 ||
-            order.get_type() != OrderType::good_till_cancelled) {
-            return;
-        }
+const OrderResults& OrderBook::get_order_results() const {
+    return order_results_;
+}
 
-        Order remaining_order(
-            OrderSide::buy,
-            order.get_type(),
-            order.get_price(),
-            remaining_quantity,
-            order.get_id());
+std::size_t OrderBook::get_buy_order_count() const {
+    std::size_t count = 0;
+    for (const auto& [price, orders] : buy_orders_) {
+        count += orders.size();
+    }
+    return count;
+}
 
-        buy_orders[order.get_price()].push_back(remaining_order);
-    }else{
-        if (remaining_quantity == 0 ||order.get_type() != OrderType::good_till_cancelled) {
+std::size_t OrderBook::get_sell_order_count() const {
+    std::size_t count = 0;
+    for (const auto& [price, orders] : sell_orders_) {
+        count += orders.size();
+    }
+    return count;
+}
+
+const std::vector<Trade>& OrderBook::get_trades() const {
+    return all_trades_;
+}
+
+const BuyBook& OrderBook::get_buy_book() const {
+    return buy_orders_;
+}
+
+const SellBook& OrderBook::get_sell_book() const {
+    return sell_orders_;
+}
+
+void OrderBook::add_remaining_order(
+    const Order& order,
+    Quantity remaining_quantity) {
+    if (remaining_quantity == 0 ||
+        order.get_type() != OrderType::good_till_cancelled) {
         return;
     }
 
-    Order remaining_order(
-        OrderSide::sell,
-        order.get_type(),
-        order.get_price(),
-        remaining_quantity,
-        order.get_id());
+    Order remaining_order = order;
+    const Quantity already_filled =
+        order.get_quantity() - remaining_quantity;
+    if (already_filled > 0) {
+        remaining_order.reduce_quantity(already_filled);
+    }
 
-    sell_orders[order.get_price()].push_back(remaining_order);
-
+    if (order.get_side() == OrderSide::buy) {
+        buy_orders_[order.get_price()].push_back(remaining_order);
+    } else {
+        sell_orders_[order.get_price()].push_back(remaining_order);
     }
 }
 
-BuyBook buy_orders;
-SellBook sell_orders;
+void OrderBook::ensure_order_result(
+    const Order& order,
+    OrderStatus initial_status) {
+    for (const OrderResult& result : order_results_) {
+        if (result.get_order_id() == order.get_id()) {
+            return;
+        }
+    }
 
-std::vector<Trade> match_buy_order(const Order& buy_order) {
+    order_results_.emplace_back(
+        order.get_id(),
+        initial_status,
+        order.get_quantity(),
+        order.get_filled_quantity(),
+        order.get_remaining_quantity());
+}
+
+void OrderBook::update_order_status(
+    OrderId order_id,
+    OrderStatus status,
+    Quantity filled_quantity,
+    Quantity remaining_quantity) {
+    for (OrderResult& result : order_results_) {
+        if (result.get_order_id() == order_id) {
+            result.update(status, filled_quantity, remaining_quantity);
+            return;
+        }
+    }
+}
+
+void OrderBook::set_order_status(
+    const Order& order,
+    OrderStatus status) {
+    ensure_order_result(order, status);
+    update_order_status(
+        order.get_id(),
+        status,
+        order.get_filled_quantity(),
+        order.get_remaining_quantity());
+}
+
+std::vector<Trade> OrderBook::match_buy_order(const Order& buy_order) {
     std::vector<Trade> trades;
     Quantity remaining_quantity = buy_order.get_quantity();
 
-    for (auto it = sell_orders.begin();
-         it != sell_orders.end() && remaining_quantity > 0;) {
-        Price sell_price = it->first;
+    for (auto it = sell_orders_.begin();
+         it != sell_orders_.end() && remaining_quantity > 0;) {
+        const Price sell_price = it->first;
         auto& orders = it->second;
 
         if (sell_price > buy_order.get_price()) {
@@ -117,7 +218,7 @@ std::vector<Trade> match_buy_order(const Order& buy_order) {
 
         while (!orders.empty() && remaining_quantity > 0) {
             Order& sell_order = orders.front();
-            Quantity fill_quantity = std::min(
+            const Quantity fill_quantity = std::min(
                 remaining_quantity,
                 sell_order.get_remaining_quantity());
 
@@ -131,27 +232,54 @@ std::vector<Trade> match_buy_order(const Order& buy_order) {
             sell_order.reduce_quantity(fill_quantity);
 
             if (sell_order.get_remaining_quantity() == 0) {
+                set_order_status(sell_order, OrderStatus::filled);
                 orders.pop_front();
+            } else {
+                set_order_status(sell_order, OrderStatus::partially_filled);
             }
         }
 
         if (orders.empty()) {
-            it = sell_orders.erase(it);
+            it = sell_orders_.erase(it);
         } else {
             ++it;
         }
     }
-    add_remaining_order(buy_order, remaining_quantity);
+
+    const Quantity filled_quantity =
+        buy_order.get_quantity() - remaining_quantity;
+    if (buy_order.get_type() == OrderType::immediate_or_cancel &&
+        remaining_quantity > 0) {
+        update_order_status(
+            buy_order.get_id(),
+            OrderStatus::cancelled,
+            filled_quantity,
+            remaining_quantity);
+    } else {
+        add_remaining_order(buy_order, remaining_quantity);
+        const OrderStatus status =
+            remaining_quantity == 0
+                ? OrderStatus::filled
+                : (filled_quantity > 0
+                    ? OrderStatus::partially_filled
+                    : OrderStatus::resting);
+        update_order_status(
+            buy_order.get_id(),
+            status,
+            filled_quantity,
+            remaining_quantity);
+    }
+
     return trades;
 }
 
-std::vector<Trade> match_sell_order(const Order& sell_order) {
+std::vector<Trade> OrderBook::match_sell_order(const Order& sell_order) {
     std::vector<Trade> trades;
     Quantity remaining_quantity = sell_order.get_quantity();
 
-    for (auto it = buy_orders.begin();
-         it != buy_orders.end() && remaining_quantity > 0;) {
-        Price buy_price = it->first;
+    for (auto it = buy_orders_.begin();
+         it != buy_orders_.end() && remaining_quantity > 0;) {
+        const Price buy_price = it->first;
         auto& orders = it->second;
 
         if (buy_price < sell_order.get_price()) {
@@ -160,7 +288,7 @@ std::vector<Trade> match_sell_order(const Order& sell_order) {
 
         while (!orders.empty() && remaining_quantity > 0) {
             Order& buy_order = orders.front();
-            Quantity fill_quantity = std::min(
+            const Quantity fill_quantity = std::min(
                 remaining_quantity,
                 buy_order.get_remaining_quantity());
 
@@ -174,72 +302,105 @@ std::vector<Trade> match_sell_order(const Order& sell_order) {
             buy_order.reduce_quantity(fill_quantity);
 
             if (buy_order.get_remaining_quantity() == 0) {
+                set_order_status(buy_order, OrderStatus::filled);
                 orders.pop_front();
+            } else {
+                set_order_status(buy_order, OrderStatus::partially_filled);
             }
         }
 
         if (orders.empty()) {
-            it = buy_orders.erase(it);
+            it = buy_orders_.erase(it);
         } else {
             ++it;
         }
     }
-    add_remaining_order(sell_order, remaining_quantity);
+
+    const Quantity filled_quantity =
+        sell_order.get_quantity() - remaining_quantity;
+    if (sell_order.get_type() == OrderType::immediate_or_cancel &&
+        remaining_quantity > 0) {
+        update_order_status(
+            sell_order.get_id(),
+            OrderStatus::cancelled,
+            filled_quantity,
+            remaining_quantity);
+    } else {
+        add_remaining_order(sell_order, remaining_quantity);
+        const OrderStatus status =
+            remaining_quantity == 0
+                ? OrderStatus::filled
+                : (filled_quantity > 0
+                    ? OrderStatus::partially_filled
+                    : OrderStatus::resting);
+        update_order_status(
+            sell_order.get_id(),
+            status,
+            filled_quantity,
+            remaining_quantity);
+    }
+
     return trades;
 }
 
-bool can_fill_order(const Order& incoming_order) {
+bool OrderBook::can_fill_order(const Order& incoming_order) const {
     Quantity remaining_quantity = incoming_order.get_quantity();
 
     if (incoming_order.get_side() == OrderSide::buy) {
-        for (const auto& [sell_price, orders] : sell_orders) {
+        for (const auto& [sell_price, orders] : sell_orders_) {
             if (sell_price > incoming_order.get_price()) {
                 break;
             }
 
-            for (const auto& sell_order : orders) {
+            for (const Order& sell_order : orders) {
                 remaining_quantity -= sell_order.get_remaining_quantity();
-
                 if (remaining_quantity <= 0) {
                     return true;
                 }
             }
         }
     } else {
-        for (const auto& [buy_price, orders] : buy_orders) {
+        for (const auto& [buy_price, orders] : buy_orders_) {
             if (buy_price < incoming_order.get_price()) {
                 break;
             }
 
-            for (const auto& buy_order : orders) {
+            for (const Order& buy_order : orders) {
                 remaining_quantity -= buy_order.get_remaining_quantity();
-
                 if (remaining_quantity <= 0) {
                     return true;
                 }
             }
         }
     }
+
     return false;
 }
 
-std::vector<Trade> add_order(const Order& order) {
+std::vector<Trade> OrderBook::add_order(const Order& order) {
     if (!is_valid(order)) {
         std::cerr << "Invalid order\n";
         return {};
     }
 
+    ensure_order_result(order, OrderStatus::resting);
+
     if (order.get_type() == OrderType::fill_or_kill &&
         !can_fill_order(order)) {
+        update_order_status(
+            order.get_id(),
+            OrderStatus::rejected,
+            0,
+            order.get_quantity());
         return {};
     }
 
     if (order.get_side() == OrderSide::buy) {
-        return match_buy_order(order);
+        auto trades = match_buy_order(order);
+        all_trades_.insert(all_trades_.end(), trades.begin(), trades.end());
+        return trades;
     }
-    if (order.get_side() == OrderSide::sell) {
-        return match_sell_order(order);
-    }
-
-    return {};
+    auto trades = match_sell_order(order);
+    all_trades_.insert(all_trades_.end(), trades.begin(), trades.end());
+    return trades;
 }
